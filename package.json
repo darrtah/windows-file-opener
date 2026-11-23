@@ -1,12 +1,12 @@
 {
   "name": "windows-file-opener",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "license": "MIT",
   "type": "module",
   "description": "Open local media and documents with Windows apps or Explorer, and website links in your default browser.",
   "scripts": {
-    "test": "node --test paths.test.mjs",
+    "test": "node --test paths.test.mjs browsers.test.mjs",
     "build": "vite build"
   },
   "exports": { "./gui-experimental": "./gui-experimental.cjs" },

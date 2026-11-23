@@ -1,4 +1,4 @@
-const allowed = /\.(?:png|jpe?g|gif|webp|bmp|tiff?|avif|mp4|mov|mkv|webm|avi|m4v|pdf|docx?|xlsx?|pptx?|odt|ods|odp)$/i
+const allowed = /\.(?:png|jpe?g|gif|webp|bmp|tiff?|avif|mp4|mov|mkv|webm|avi|m4v|pdf|docx?|xlsx?|pptx?|odt|ods|odp|skp|skb|md|markdown)$/i
 
 export function webAddress(href) {
   if (typeof href !== 'string' || !/^https?:\/\//i.test(href) || /[\x00-\x20\x7f]/.test(href)) return undefined
