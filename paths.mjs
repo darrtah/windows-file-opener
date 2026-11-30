@@ -1,4 +1,4 @@
-const allowed = /\.(?:png|jpe?g|gif|webp|bmp|tiff?|avif|mp4|mov|mkv|webm|avi|m4v|pdf|docx?|xlsx?|pptx?|odt|ods|odp|skp|skb|md|markdown|dxf)$/i
+const allowed = /\.(?:png|jpe?g|gif|webp|bmp|tiff?|avif|mp4|mov|mkv|webm|avi|m4v|pdf|docx?|xlsx?|pptx?|odt|ods|odp|skp|skb|md|markdown|dxf|html?)$/i
 
 export function webAddress(href) {
   if (typeof href !== 'string' || !/^https?:\/\//i.test(href) || /[\x00-\x20\x7f]/.test(href)) return undefined
@@ -14,11 +14,14 @@ export function candidate(href) {
   if (/^file:/i.test(value)) {
     try {
       const url = new URL(value)
-      if (url.hostname || url.search || url.hash) return undefined
+      // A file URL may carry a fragment for an HTML page; a query is a web URL and never names a local file.
+      if (url.hostname || url.search || (url.hash && !/\.html?$/i.test(url.pathname))) return undefined
       value = decodeURIComponent(url.pathname).replace(/^\/(?=[a-z]:)/i, '')
     } catch { return undefined }
   } else if (/^[a-z][a-z0-9+.-]*:/i.test(value) && !/^[a-z]:[\\/]/i.test(value)) return undefined
   if (/^(?:\\\\|\/\/|\\\?|\\\.)/.test(value) || value.includes(':', 2)) return undefined
-  if (!allowed.test(value)) return undefined
+  // Markdown links such as `page.html#section` carry an anchor after the file name; an executable extension still fails the match.
+  const pathname = /\.html?#/i.test(value) ? value.split('#')[0] : value
+  if (!allowed.test(pathname)) return undefined
   return value
 }

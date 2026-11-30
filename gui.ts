@@ -5,6 +5,7 @@ import { execFile, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { commandExe, regDefault, regSubkeys, sortBrowsers } from './browsers.mjs'
 import { candidate, webAddress } from './paths.mjs'
@@ -89,11 +90,21 @@ const Files = Ipc.define({
   },
 })
 
-async function safeFile(input: string) {
+// Opened by the file menu: a local page gets a file URL so a website handler can still offer the browser.
+function fileAddress(value: string) {
+  const text = String(value ?? '').replace(/^file:\/\/\//i, '').replace(/^\/(?=[a-z]:)/i, '')
+  if (!/^[a-z]:[\\/]/i.test(text)) return undefined
+  try { return pathToFileURL(text).href } catch { return undefined }
+}
+
+function withAnchor(value) {
+  const hash = value.startsWith('file:') ? '' : value.indexOf('#')
+  return hash > 0 ? value.slice(0, hash) : value
+}async function safeFile(input: string) {
   const initial = candidate(input)
   if (!initial || !path.win32.isAbsolute(initial) || !/^[a-z]:[\\/]/i.test(initial)) return undefined
   try {
-    const actual = await realpath(initial)
+    const actual = await realpath(withAnchor(initial))
     if (!candidate(actual) || !/^[a-z]:[\\/]/i.test(actual)) return undefined
     return (await stat(actual)).isFile() ? actual : undefined
   } catch { return undefined }
@@ -124,7 +135,7 @@ export default Plugin.define({
     ctx.add(LinkHandler, {
       priority: 100,
       match: (link) => !!webAddress(link.href),
-      exists: (link) => !!webAddress(link.href),
+      exists: (link) => typeof link.href === 'string' && !!webAddress(link.href),
       open: (link) => {
         const url = webAddress(link.href)
         if (url) void files.openWeb(url).then((error) => { if (error) alert(`Could not open the link: ${error}`) }).catch(() => alert('Could not open the link in your browser.'))
@@ -135,7 +146,7 @@ export default Plugin.define({
     ctx.provide(Files, {
       exists: async (value) => !!(await safeFile(value)),
       openWeb: async (value) => {
-        const url = webAddress(value)
+        const url = webAddress(value) ?? fileAddress(value)
         if (!url) return 'Invalid website address.'
         const choice = await dialog.showMessageBox({
           type: 'question',
@@ -168,13 +179,21 @@ export default Plugin.define({
           title: 'Открыть файл',
           message: path.win32.basename(file),
           detail: 'Выберите, как открыть файл.',
-          buttons: ['Открыть в программе', 'Показать в папке', 'Отмена'],
+          buttons: ['Открыть в программе', 'Открыть в браузере', 'Показать в папке', 'Отмена'],
           defaultId: 0,
-          cancelId: 2,
+          cancelId: 3,
           noLink: true,
         })
         if (choice.response === 0) return shell.openPath(file)
-        if (choice.response === 1) shell.showItemInFolder(file)
+        if (choice.response === 1) {
+          try {
+            await shell.openExternal(pathToFileURL(file).href)
+            return ''
+          } catch {
+            return 'Windows could not open the browser.'
+          }
+        }
+        if (choice.response === 2) shell.showItemInFolder(file)
         return ''
       },
     })
