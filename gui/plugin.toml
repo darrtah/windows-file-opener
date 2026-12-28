@@ -1,0 +1,8 @@
+#:schema ../plugin.schema.json
+id = "windows-file-opener"
+name = "Windows File Opener"
+version = "0.4.0"
+contract = "1.22"
+description = "Opens local files in Windows apps or Explorer and asks how to open website links"
+entry = "init.js"
+capabilities = ["process"]

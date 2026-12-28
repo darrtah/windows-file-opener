@@ -9,24 +9,22 @@
 Нужны Windows, OpenCode Desktop и Git. Установите плагин командой:
 
 ```powershell
-opencode plugin add 'git+https://github.com/darrtah/windows-file-opener.git#v0.3.4' --global
+opencode plugin add 'git+https://github.com/darrtah/windows-file-opener.git#v0.4.0' --global
 ```
 
 Репозиторий публичный, авторизация GitHub для его скачивания не нужна. Плагин загружается в Desktop; после установки нажмите ссылку на локальный PDF, Markdown-файл, изображение, видео или модель SketchUp и проверьте меню. Если GUI отключён, проверьте **Settings → Extensions → Plugins**.
 
-Проверено пользователем на Windows с OpenCode Desktop 2.2.7. GUI API OpenCode экспериментальный и может меняться. Плагин не добавляет пункт в контекстное меню по правой кнопке.
+Интерфейс плагина написан на новом формате OpenCode Desktop 2.6 (Psychoscript: `gui/plugin.toml` и `gui/init.js`). Плагину нужно разрешение `process`: он читает список браузеров через `reg.exe` и запускает Проводник и браузеры. GUI API OpenCode экспериментальный и может меняться. Плагин не добавляет пункт в контекстное меню по правой кнопке.
 
 ## Разработка
 
-Для сборки нужны Node.js и npm:
+Нужен Node.js:
 
 ```powershell
-npm install
 npm test
-npm run build
 ```
 
-Собранный `gui-experimental.cjs` включён в репозиторий для установки из Git. В `vite.config.js` выключена очистка каталога сборки, чтобы не удалить исходники.
+Старые файлы сборки Electron (`gui.ts`, `gui-experimental.cjs`, `vite.config.js`) оставлены для истории и Desktop 2.6 не загружаются.
 
 ## Лицензия
 
