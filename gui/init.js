@@ -23,13 +23,27 @@ module.exports = plugin.defineWindow((ctx) => {
         if (!value) return undefined;
         // An anchor after an HTML page name is not part of the file path.
         const clean = /\.html?#/i.test(value) ? value.split("#")[0] : value;
-        if (/^[a-z]:[\\/]/i.test(clean)) return clean;
+        if (/^[a-z]:[\\/]/i.test(clean)) return clean.replace(/\//g, "\\");
         // Relative paths require the session's own folder; the app's working directory is never guessed.
-        const session = link.sessionId ? Sessions.Get(link.sessionId) : undefined;
+        // LinkHandler callbacks receive only `href`, so resolve against the routed session.
+        const session = link.sessionId ? Sessions.Get(link.sessionId) : Sessions.Routed();
         const root = session && typeof session.directory === "string" ? session.directory : "";
         if (!/^[a-z]:[\\/]/i.test(root)) return undefined;
+        const parts = root.replace(/[\\/]+$/, "").split(/[\\/]/);
+        const rootDepth = parts.length;
         const base = typeof link.base === "string" && link.base ? `${link.base.replace(/[\\/]+$/, "")}\\` : "";
-        return `${root.replace(/[\\/]+$/, "")}\\${base}${clean.replace(/^[\\/]+/, "")}`;
+        const relative = `${base}${clean.replace(/^[\\/]+/, "")}`;
+        for (const piece of relative.replace(/\//g, "\\").split("\\")) {
+            if (!piece || piece === ".") continue;
+            if (piece === "..") {
+                // A relative link may climb within the session folder, never out of it.
+                if (parts.length <= rootDepth) return undefined;
+                parts.pop();
+                continue;
+            }
+            parts.push(piece);
+        }
+        return parts.join("\\");
     }
 
     async function exists(path) {
@@ -148,23 +162,63 @@ module.exports = plugin.defineWindow((ctx) => {
         }
     }
 
+    function showError(where, error) {
+        const text = error && error.message ? error.message : String(error);
+        try {
+            console.error("windows-file-opener " + where + ":", text);
+        } catch {}
+        void Promise.resolve(Dialog.AlertAsync({ title: "Windows File Opener", body: text })).catch(() => {});
+    }
+
+    function guard(where, link, run) {
+        try {
+            const result = run(link);
+            if (result && typeof result.catch === "function") result.catch((error) => showError(where, error));
+        } catch (error) {
+            showError(where, error);
+        }
+    }
+
     ctx.AddLinkHandler({
         id: "files",
         priority: 100,
-        match: (link) => !!absolute(link),
-        exists: (link) => !!absolute(link),
-        open: (link) => {
-            void openFileLink(link);
+        match: (link) => {
+            try {
+                return !!absolute(link);
+            } catch (error) {
+                try {
+                    console.error("windows-file-opener match:", error && error.message ? error.message : String(error));
+                } catch {}
+                return false;
+            }
         },
+        exists: (link) => {
+            try {
+                return !!absolute(link);
+            } catch {
+                return false;
+            }
+        },
+        open: (link) => guard("open file", link, openFileLink),
     });
 
     ctx.AddLinkHandler({
         id: "web",
         priority: 100,
-        match: (link) => !!webAddress(link.href),
-        exists: (link) => !!webAddress(link.href),
-        open: (link) => {
-            void openWebLink(link);
+        match: (link) => {
+            try {
+                return !!webAddress(link && link.href);
+            } catch {
+                return false;
+            }
         },
+        exists: (link) => {
+            try {
+                return !!webAddress(link && link.href);
+            } catch {
+                return false;
+            }
+        },
+        open: (link) => guard("open link", link, openWebLink),
     });
 });

@@ -65,6 +65,7 @@ function setup(options = {}) {
         },
         Sessions: {
           Get: (id) => (id === 's1' ? { directory: 'D:\\work' } : undefined),
+          Routed: () => (options.routed === null ? undefined : options.routed ?? { directory: 'D:\\work' }),
         },
       })[name],
     AddLinkHandler: (spec) => handlers.push(spec),
@@ -96,7 +97,48 @@ test('file handler matches supported files and resolves relative paths', () => {
   assert.equal(file.match({ href: 'https://example.org/plan.pdf' }), false)
   assert.equal(file.match({ href: 'D:\\x\\run.exe' }), false)
   assert.equal(file.match({ href: 'docs/plan.pdf', sessionId: 's1', base: 'sub' }), true)
-  assert.equal(file.match({ href: 'docs/plan.pdf' }), false)
+  // Rune passes only `href` to LinkHandler callbacks, so a relative link resolves against the routed session.
+  assert.equal(file.match({ href: 'docs/plan.pdf' }), true)
+  assert.equal(setup({ routed: null }).file().match({ href: 'docs/plan.pdf' }), false)
+  // A file URL decodes into a drive path.
+  assert.equal(file.match({ href: 'file:///D:/x/a%20b.pdf' }), true)
+})
+
+test('a timeline click without sessionId resolves relative links against the routed session', async () => {
+  const t = setup({ choices: ['open'] })
+  t.file().open({ href: 'docs/plan.pdf' })
+  await flush()
+  assert.deepEqual(t.spawned[0], { program: 'explorer.exe', args: ['D:\\work\\docs\\plan.pdf'], detached: true })
+})
+
+test('a file URL link opens the decoded Windows path', async () => {
+  const t = setup({ choices: ['reveal'] })
+  t.file().open({ href: 'file:///D:/x/a%20b.pdf' })
+  await flush()
+  assert.deepEqual(t.revealed, ['D:\\x\\a b.pdf'])
+})
+
+test('a relative link with parent segments stays inside the session folder', async () => {
+  const t = setup({ choices: ['reveal'] })
+  t.file().open({ href: 'docs/../tables/report.csv' })
+  await flush()
+  assert.deepEqual(t.revealed, ['D:\\work\\tables\\report.csv'])
+  assert.equal(t.file().match({ href: '../outside.pdf' }), false)
+})
+
+test('handler matching works without a browser URL global', async () => {
+  const savedUrl = globalThis.URL
+  globalThis.URL = undefined
+  try {
+    const t = setup({ choices: ['copy'] })
+    assert.equal(t.file().match({ href: 'docs/plan.pdf' }), true)
+    assert.equal(t.web().match({ href: 'https://example.org/a.pdf?q=1' }), true)
+    t.web().open({ href: 'https://example.org/a.pdf?q=1' })
+    await flush()
+    assert.deepEqual(t.copied, ['https://example.org/a.pdf?q=1'])
+  } finally {
+    globalThis.URL = savedUrl
+  }
 })
 
 test('file menu offers open, browser for HTML and reveal', async () => {
